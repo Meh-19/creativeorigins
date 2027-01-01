@@ -7,3 +7,4 @@ run.sh
 *.log
 *.jar
 *.txt
+!gradle/wrapper/gradle-wrapper.jar
