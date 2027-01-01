@@ -1,5 +1,7 @@
 package dev.creativeorigins.client;
 
+import dev.creativeorigins.client.update.Update;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -22,6 +24,12 @@ public class CreativeOriginsClient implements ClientModInitializer {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(Wardrobe::serverTick);
 		SharedContent.register();
 		Realm.register();
+		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+			// A server, not a creative world of yours.
+			if (client.getSingleplayerServer() == null) {
+				client.execute(Update::joinedServer);
+			}
+		});
 		// Origin Realms shows no block outline on a mannequin, only the popup.
 		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !MannequinInput.aiming());
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("creativeorigins", "cosmetic_popup"), CosmeticPopup::draw);

@@ -17,6 +17,14 @@ Be on the same server, then:
 
 Needs Fabric Loader and Fabric API. Hosting also needs [e4mc](https://modrinth.com/mod/e4mc).
 
+## Updating
+
+When a newer release exists, the mod says so the first time you join a server, and holds back joining and hosting until
+you update. Clicking **[UPDATE]** downloads it from this repository's releases and closes the game; press Play again.
+
+To publish one: set `version` in `gradle.properties`, build, and create a release tagged `v<version>` with
+`creativeorigins-<version>.jar` attached.
+
 ## Building
 
 Java 25 and Gradle 9: `gradle build`. The jar is written to `build/libs`.

@@ -615,6 +615,7 @@ public final class Pocket {
 			}
 			creative.addChild(realm.build());
 			creative.addChild(Pocket.<S>literal("realms").executes(context -> 0).build());
+			creative.addChild(Pocket.<S>literal("update").executes(context -> 0).build());
 			root.addChild(creative);
 		}
 		if (parked != null) {

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import dev.creativeorigins.client.update.Update;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
@@ -423,6 +424,10 @@ public final class Realm {
 					}
 					return true;
 				}
+				if (second.equals("update")) {
+					mc.schedule(Update::start);
+					return true;
+				}
 				if (!second.equals("realm")) {
 					return false;
 				}
@@ -552,6 +557,10 @@ public final class Realm {
 	}
 
 	private static void ask(String name, Ask ask, String type) {
+		if (Update.needed()) {
+			remindUpdate();
+			return;
+		}
 		if (name.equalsIgnoreCase(me()) || !name.matches("[A-Za-z0-9_]{3,16}")) {
 			say(RED, "Name another player");
 			return;
@@ -596,6 +605,10 @@ public final class Realm {
 	}
 
 	private static void accept(Request request) {
+		if (Update.needed()) {
+			remindUpdate();
+			return;
+		}
 		if (request.ask() == Ask.GO && (!Relay.installed())) {
 			say(RED, "Hosting needs the e4mc mod; visiting doesn't");
 			return;
@@ -1044,5 +1057,22 @@ public final class Realm {
 
 	static void say(int colour, String message) {
 		show(text(colour, message));
+	}
+
+	/** For the updater: a line in the mod's style. */
+	public static void say(String message, boolean trouble) {
+		say(trouble ? RED : ORANGE, message);
+	}
+
+	/** While out of date: says so, with the button that updates. */
+	public static void remindUpdate() {
+		if (!Update.needed() || Minecraft.getInstance().player == null) {
+			return;
+		}
+		MutableComponent line = text(ORANGE, "CreativeOrigins needs updating before you can join or host other players: ");
+		line.append(Component.literal("[UPDATE]").withStyle(style -> style.withColor(GREEN)
+			.withClickEvent(new ClickEvent.RunCommand("/creative update"))
+			.withHoverEvent(new HoverEvent.ShowText(Component.literal("Downloads it and closes the game. Press Play again afterwards.")))));
+		show(line);
 	}
 }
