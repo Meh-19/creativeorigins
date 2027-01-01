@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "creativeorigins",
+  "version": "${version}",
+  "name": "CreativeOrigins",
+  "description": "A private creative superflat you can visit without leaving your server.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.creativeorigins.client.CreativeOriginsClient"] },
+  "mixins": ["creativeorigins.mixins.json"],
+  "suggests": {
+    "e4mc": "*"
+  },
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.3", "fabric-api": "*", "java": ">=25" }
+}
