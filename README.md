@@ -20,7 +20,7 @@ Needs Fabric Loader and Fabric API. Hosting also needs [e4mc](https://modrinth.c
 ## Updating
 
 When a newer release exists, the mod says so the first time you join a server, and holds back joining and hosting until
-you update. Clicking **[UPDATE]** downloads it from this repository's releases and closes the game; press Play again.
+you update. Clicking **[UPDATE]** downloads it from this repository's releases and closes the game; press Play again. A release that comes out while you are playing is announced within a few minutes.
 
 To publish one: set `version` in `gradle.properties`, commit and push, then push the tag `v<version>`. GitHub builds the
 jar and publishes the release.

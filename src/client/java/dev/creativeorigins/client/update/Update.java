@@ -16,6 +16,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.jar.JarFile;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -24,8 +26,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Asks GitHub once a session whether there is a newer release. While there is, playing together is held back, as both
- * sides need the same mod, and one click downloads it. If GitHub can't be asked, nothing is held back.
+ * Asks GitHub whether there is a newer release, from the first server join and then every few minutes. While there is,
+ * playing together is held back, as both sides need the same mod, and one click downloads it. If GitHub can't be asked,
+ * nothing is held back.
  */
 public final class Update {
 	private static final Logger LOG = LoggerFactory.getLogger("creativeorigins");
@@ -33,6 +36,9 @@ public final class Update {
 	private static final String LATEST = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
 	/** Nothing is downloaded from anywhere else. */
 	private static final String DOWNLOADS = "https://github.com/" + REPOSITORY + "/releases/download/";
+
+	/** GitHub allows 60 unsigned requests an hour from one address; this leaves room for several players behind it. */
+	private static final int MINUTES_BETWEEN_CHECKS = 5;
 
 	private record Release(String version, String file, String url, String sha256) {
 	}
@@ -44,26 +50,34 @@ public final class Update {
 	private Update() {
 	}
 
-	/** On joining a server: the first time in a session, looks for a newer version. */
+	/** On joining a server: starts looking for newer versions, or repeats what is already known. */
 	public static void joinedServer() {
 		if (asked) {
 			Realm.remindUpdate();
 			return;
 		}
 		asked = true;
-		Thread thread = new Thread(() -> {
-			try {
-				Release found = latest();
-				if (found != null && isNewer(found.version(), installed())) {
-					newer = found;
-					Minecraft.getInstance().execute(Realm::remindUpdate);
-				}
-			} catch (IOException | InterruptedException | RuntimeException e) {
-				LOG.info("Could not look for a newer CreativeOrigins: {}", e.toString());
+		Executors.newSingleThreadScheduledExecutor(task -> {
+			Thread thread = new Thread(task, "CreativeOrigins update check");
+			thread.setDaemon(true);
+			return thread;
+		}).scheduleWithFixedDelay(Update::look, 0, MINUTES_BETWEEN_CHECKS, TimeUnit.MINUTES);
+	}
+
+	/** One check. Each newer version is announced once, also when it comes out during play. */
+	private static void look() {
+		try {
+			Release found = latest();
+			Release known = newer;
+			if (found != null && isNewer(found.version(), known != null ? known.version() : installed())) {
+				newer = found;
+				Minecraft.getInstance().execute(Realm::remindUpdate);
 			}
-		}, "CreativeOrigins update check");
-		thread.setDaemon(true);
-		thread.start();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (IOException | RuntimeException e) {
+			LOG.info("Could not look for a newer CreativeOrigins: {}", e.toString());
+		}
 	}
 
 	public static boolean needed() {
