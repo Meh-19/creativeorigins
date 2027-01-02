@@ -46,6 +46,8 @@ public final class Update {
 	private static boolean asked;
 	private static volatile @Nullable Release newer;
 	private static boolean busy;
+	/** Set once a downloaded update is waiting for the game to close. */
+	private static volatile boolean scheduled;
 
 	private Update() {
 	}
@@ -69,7 +71,8 @@ public final class Update {
 		try {
 			Release found = latest();
 			Release known = newer;
-			if (found != null && isNewer(found.version(), known != null ? known.version() : installed())) {
+			// One that is already waiting to be put in place is left alone.
+			if (!scheduled && found != null && isNewer(found.version(), known != null ? known.version() : installed())) {
 				newer = found;
 				Minecraft.getInstance().execute(Realm::remindUpdate);
 			}
@@ -82,6 +85,10 @@ public final class Update {
 
 	public static boolean needed() {
 		return newer != null;
+	}
+
+	public static boolean waitingForQuit() {
+		return scheduled;
 	}
 
 	private static String installed() {
@@ -133,8 +140,19 @@ public final class Update {
 		return false;
 	}
 
-	/** The button was clicked: downloads the new jar, then closes the game so that it can be put in place. */
-	public static void start() {
+	/**
+	 * A button was clicked: downloads the new jar, to be put in place once the game has closed. Now closes it straight
+	 * away; later leaves that to you.
+	 */
+	public static void start(boolean later) {
+		if (scheduled) {
+			if (later) {
+				Realm.say("It's ready. It installs when you close the game.", false);
+			} else {
+				Minecraft.getInstance().stop();
+			}
+			return;
+		}
 		Release release = newer;
 		if (release == null) {
 			Realm.say("CreativeOrigins is up to date.", false);
@@ -156,7 +174,13 @@ public final class Update {
 				Minecraft.getInstance().execute(() -> {
 					try {
 						swapOnExit(old, fresh, old.resolveSibling(release.file()));
-						Minecraft.getInstance().stop();
+						scheduled = true;
+						busy = false;
+						if (later) {
+							Realm.say("CreativeOrigins " + release.version() + " is ready. It installs when you close the game.", false);
+						} else {
+							Minecraft.getInstance().stop();
+						}
 					} catch (IOException e) {
 						failed(e);
 					}

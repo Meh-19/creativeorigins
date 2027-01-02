@@ -1,5 +1,7 @@
 package dev.creativeorigins.client;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
@@ -50,6 +52,9 @@ public final class Extras {
 		if (id.equals(EchoGlass.ID)) {
 			return EchoGlass.place(stack, context);
 		}
+		if (id.equals("ambrosium")) {
+			return Ambrosium.place(stack, context);
+		}
 		if (id.equals("dolomite_dust") && Coral.isLiving(context.getLevel().getBlockState(pos))) {
 			if (context.getLevel() instanceof ServerLevel level) {
 				Coral.dust(level, pos);
@@ -69,7 +74,10 @@ public final class Extras {
 		if (time % 5 != 0) {
 			return;
 		}
-		for (Entity entity : level.getAllEntities()) {
+		// A copy: taking an entity out while walking the world's own list breaks the walk.
+		List<Entity> entities = new ArrayList<>();
+		level.getAllEntities().forEach(entities::add);
+		for (Entity entity : entities) {
 			if (entity.entityTags().isEmpty()) {
 				continue;
 			}

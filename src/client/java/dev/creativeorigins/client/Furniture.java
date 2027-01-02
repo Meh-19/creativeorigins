@@ -246,7 +246,14 @@ public final class Furniture {
 	static ItemStack picked(ServerLevel level, BlockPos pos) {
 		String cell = CELL + pos.getX() + "," + pos.getY() + "," + pos.getZ();
 		List<Entity> found = level.getEntities((Entity)null, new AABB(pos).inflate(8), e -> e.entityTags().contains(cell));
-		return found.isEmpty() ? ItemStack.EMPTY : picked(level, found.getFirst());
+		if (found.isEmpty()) {
+			return ItemStack.EMPTY;
+		}
+		// Echo Glass is one display with no piece around it.
+		if (found.getFirst().entityTags().contains(KIND + EchoGlass.ID)) {
+			return Catalog.stack(level.registryAccess(), Catalog.NAMESPACE + ":" + EchoGlass.ID);
+		}
+		return picked(level, found.getFirst());
 	}
 
 	private static InteractionResult paint(Player player, Level level, InteractionHand hand, Entity part) {

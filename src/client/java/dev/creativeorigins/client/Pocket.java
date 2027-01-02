@@ -303,6 +303,7 @@ public final class Pocket {
 		if (ServerAccess.isServerMenuOpen()) {
 			withServerWorld(() -> parked.player().closeContainer());
 		}
+		SharedInventory.leaving();
 		leaving = true;
 		try {
 			// keepResourcePacks: the server's pack has to survive the trip.

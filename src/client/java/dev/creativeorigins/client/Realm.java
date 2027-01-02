@@ -425,7 +425,8 @@ public final class Realm {
 					return true;
 				}
 				if (second.equals("update")) {
-					mc.schedule(Update::start);
+					boolean later = words.length > 2 && words[2].equalsIgnoreCase("later");
+					mc.schedule(() -> Update.start(later));
 					return true;
 				}
 				if (!second.equals("realm")) {
@@ -1064,15 +1065,27 @@ public final class Realm {
 		say(trouble ? RED : ORANGE, message);
 	}
 
-	/** While out of date: says so, with the button that updates. */
+	/** While out of date: says so, with the buttons that update. */
 	public static void remindUpdate() {
 		if (!Update.needed() || Minecraft.getInstance().player == null) {
 			return;
 		}
-		MutableComponent line = text(ORANGE, "CreativeOrigins needs updating before you can join or host other players: ");
-		line.append(Component.literal("[UPDATE]").withStyle(style -> style.withColor(GREEN)
-			.withClickEvent(new ClickEvent.RunCommand("/creative update"))
-			.withHoverEvent(new HoverEvent.ShowText(Component.literal("Downloads it and closes the game. Press Play again afterwards.")))));
+		MutableComponent line;
+		if (Update.waitingForQuit()) {
+			line = text(ORANGE, "The CreativeOrigins update installs when you close the game; you can join or host after that. ");
+			line.append(button("[CLOSE NOW]", "/creative update", "Closes the game now. Press Play again afterwards."));
+		} else {
+			line = text(ORANGE, "CreativeOrigins needs updating before you can join or host other players: ");
+			line.append(button("[UPDATE NOW]", "/creative update", "Downloads it and closes the game. Press Play again afterwards."));
+			line.append(Component.literal(" "));
+			line.append(button("[UPDATE LATER]", "/creative update later", "Downloads it now and installs it when you close the game yourself."));
+		}
 		show(line);
+	}
+
+	private static MutableComponent button(String label, String command, String hint) {
+		return Component.literal(label).withStyle(style -> style.withColor(GREEN)
+			.withClickEvent(new ClickEvent.RunCommand(command))
+			.withHoverEvent(new HoverEvent.ShowText(Component.literal(hint))));
 	}
 }

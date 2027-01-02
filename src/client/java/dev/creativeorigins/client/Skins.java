@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.Reader;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -96,7 +97,7 @@ public final class Skins {
 		List<Component> lore = new ArrayList<>();
 		String name = token.getHoverName().getString().replaceFirst("^[^A-Za-z]+", "").replaceFirst(" Skin$", "");
 		name = name.replaceFirst("(?i) (sword|axe|pickaxe|shovel|hoe|bow|shield|spear)$", "");
-		lore.add(Component.empty().append(Component.literal("\uA21C").withStyle(s -> s.withColor(0xFFFFFF).withItalic(false)))
+		lore.add(Component.empty().append(Component.literal(icon(tool)).withStyle(s -> s.withColor(0xFFFFFF).withItalic(false)))
 			.append(Component.literal(" + " + name + " Skin").withStyle(s -> s.withColor(0xA7AEBA).withItalic(false))));
 		for (Component line : token.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
 			if (line.getString().contains("Exclusive")) {
@@ -113,6 +114,39 @@ public final class Skins {
 			tag.putInt(LINES, added);
 		});
 		return result;
+	}
+
+	/**
+	 * The little picture of this tool, from the server pack's own row of item icons: its own kind of gear if the pack
+	 * draws one (a toxic sword, a platinum bow), else the vanilla item's.
+	 */
+	private static String icon(ItemStack tool) {
+		var resource = Minecraft.getInstance().getResourceManager()
+			.getResource(Identifier.withDefaultNamespace("font/default_base.json"));
+		if (resource.isEmpty()) {
+			return "";
+		}
+		Map<String, String> icons = new HashMap<>();
+		try (Reader reader = resource.get().openAsReader()) {
+			for (JsonElement element : JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("providers")) {
+				JsonObject provider = element.getAsJsonObject();
+				if (provider.has("file") && provider.has("chars")) {
+					String file = provider.get("file").getAsString();
+					icons.putIfAbsent(file.substring(file.lastIndexOf('/') + 1).replace(".png", ""),
+						provider.getAsJsonArray("chars").get(0).getAsString());
+				}
+			}
+		} catch (IOException | RuntimeException e) {
+			LoggerFactory.getLogger("creativeorigins").error("Could not read the item icons", e);
+		}
+		String base = base(tool);
+		String kind = base.substring(base.lastIndexOf('_') + 1);
+		// Wooden and golden gear are drawn under the vanilla names; a shield has no material at all.
+		String found = icons.get(ItemTags.id(tool));
+		if (found == null) {
+			found = icons.get(base);
+		}
+		return found != null ? found : icons.getOrDefault(kind, "");
 	}
 
 	private static CompoundTag data(ItemStack stack) {

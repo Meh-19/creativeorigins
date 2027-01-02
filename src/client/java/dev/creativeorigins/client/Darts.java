@@ -12,13 +12,11 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -26,8 +24,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /**
- * The dart shooter, as it was recorded: a dart flies like a crossbow bolt. A gleaming dart that sticks in a block
- * bursts, drops a dart and leaves a light behind.
+ * The dart shooter: a dart flies like a crossbow bolt and stays stuck where it lands for a few seconds. A gleaming
+ * dart that sticks in a block also bursts and leaves a light behind.
  */
 final class Darts {
 	private static final String TAG = "creativeorigins:dart";
@@ -54,6 +52,18 @@ final class Darts {
 		}
 	}
 
+	/** How long a dart that has landed stays to be seen, as recorded. */
+	private static final int STUCK = 60;
+
+	private static final class Stuck {
+		int age;
+		final Entity display;
+
+		Stuck(Entity display) {
+			this.display = display;
+		}
+	}
+
 	private static final class Burst {
 		int age;
 		final Entity display;
@@ -65,6 +75,7 @@ final class Darts {
 
 	private static final List<Flight> FLIGHTS = new ArrayList<>();
 	private static final List<Burst> BURSTS = new ArrayList<>();
+	private static final List<Stuck> LANDED = new ArrayList<>();
 
 	private Darts() {
 	}
@@ -124,11 +135,15 @@ final class Darts {
 				new AABB(flight.at, end).inflate(1.0), e -> e != flight.owner && e.isPickable() && e.isAlive(), 0.1F);
 			if (struck != null) {
 				hit(level, struck.getLocation());
+				land(flight, struck.getLocation());
+				continue;
 			} else if (block instanceof BlockHitResult solid && block.getType() == HitResult.Type.BLOCK) {
 				hit(level, end);
 				if (flight.kind.equals("gleaming_dart")) {
 					gleam(level, solid.getBlockPos().relative(solid.getDirection()));
 				}
+				land(flight, end);
+				continue;
 			} else if (++flight.age < 60) {
 				flight.at = next;
 				flight.speed = flight.speed.scale(0.99).subtract(0.0, 0.05, 0.0);
@@ -137,6 +152,12 @@ final class Darts {
 			}
 			flight.display.discard();
 			FLIGHTS.remove(flight);
+		}
+		for (var stuck : new ArrayList<>(LANDED)) {
+			if (stuck.display.level() == level && ++stuck.age >= STUCK) {
+				stuck.display.discard();
+				LANDED.remove(stuck);
+			}
 		}
 		for (var burst : new ArrayList<>(BURSTS)) {
 			if (burst.display.level() != level) {
@@ -151,24 +172,24 @@ final class Darts {
 		}
 	}
 
+	private static void land(Flight flight, Vec3 at) {
+		flight.display.snapTo(at.x, at.y, at.z, 0.0F, 0.0F);
+		FLIGHTS.remove(flight);
+		LANDED.add(new Stuck(flight.display));
+	}
+
 	private static void hit(ServerLevel level, Vec3 at) {
 		level.playSound(null, at.x, at.y, at.z, SoundEvents.ARROW_HIT, SoundSource.PLAYERS, 1.0F,
 			1.1F + level.getRandom().nextFloat() * 0.2F);
 	}
 
 	private static void gleam(ServerLevel level, BlockPos pos) {
-		if (!level.getBlockState(pos).isAir() || !level.getWorldBorder().isWithinBounds(pos)) {
+		if (!Ambrosium.light(level, pos)) {
 			return;
 		}
-		level.setBlockAndUpdate(pos, Blocks.LIGHT.defaultBlockState());
-		level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_PLACE, SoundSource.BLOCKS, 1.0F, 1.0F);
 		double x = pos.getX() + 0.5;
 		double y = pos.getY() + 0.5;
 		double z = pos.getZ() + 0.5;
-		ItemStack dart = Catalog.stack(level.registryAccess(), Catalog.NAMESPACE + ":dart");
-		if (!dart.isEmpty()) {
-			level.addFreshEntity(new ItemEntity(level, x, y, z, dart, 0.0, 0.2, 0.0));
-		}
 		Entity display = Furniture.spawn(level, "minecraft:item_display", "item_display:\"ground\",billboard:\"center\"", x, y, z);
 		if (display != null) {
 			display.addTag(TAG);
@@ -187,7 +208,7 @@ final class Darts {
 	/** A dart left in the air when the world was closed. */
 	static void tidy(Entity entity) {
 		if (entity.entityTags().contains(TAG) && FLIGHTS.stream().noneMatch(f -> f.display == entity)
-			&& BURSTS.stream().noneMatch(b -> b.display == entity)) {
+			&& BURSTS.stream().noneMatch(b -> b.display == entity) && LANDED.stream().noneMatch(s -> s.display == entity)) {
 			entity.discard();
 		}
 	}
