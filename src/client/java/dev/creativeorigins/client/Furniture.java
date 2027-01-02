@@ -59,9 +59,9 @@ import org.slf4j.LoggerFactory;
  */
 public final class Furniture {
 	private static final String GROUP = "cof:";
-	private static final String CELL = "cob:";
+	static final String CELL = "cob:";
 	private static final String ANIMATION = "coa:";
-	private static final String KIND = "cok:";
+	static final String KIND = "cok:";
 	private static JsonObject all;
 
 	private Furniture() {
@@ -200,7 +200,7 @@ public final class Furniture {
 						Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 				}
 			}
-			sound(level, piece.blockPosition(), false);
+			sound(level, piece.blockPosition(), piece.entityTags().contains(KIND + "atm_machine") ? "atm_machine" : "", false);
 			piece.discard();
 		}
 	}
@@ -466,7 +466,7 @@ public final class Furniture {
 				mount.equals("wall") ? -0.3F : 0.0F);
 			interaction(level, group, x + offset.x, y + offset.y, z + offset.z, 0.6F, mount.equals("wall") ? 0.5F : 0.3F);
 		}
-		sound(level, anchor, true);
+		sound(level, anchor, id, true);
 		return true;
 	}
 
@@ -512,7 +512,7 @@ public final class Furniture {
 		}
 	}
 
-	private static @Nullable Entity spawn(ServerLevel level, String type, String data, double x, double y, double z) {
+	static @Nullable Entity spawn(ServerLevel level, String type, String data, double x, double y, double z) {
 		try {
 			return EntityType.loadEntityRecursive(TagParser.parseCompoundFully("{id:\"" + type + "\"," + data + "}"), level,
 				new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.LOAD, false), entity -> {
@@ -525,7 +525,12 @@ public final class Furniture {
 		}
 	}
 
-	private static void sound(ServerLevel level, BlockPos pos, boolean placed) {
+	private static void sound(ServerLevel level, BlockPos pos, String id, boolean placed) {
+		// The ATM is stone, a little low.
+		if (id.equals("atm_machine")) {
+			level.playSound(null, pos, placed ? SoundEvents.STONE_PLACE : SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 1.0F, 0.8F);
+			return;
+		}
 		level.playSound(null, pos, placed ? SoundEvents.WOOD_PLACE : SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
@@ -537,6 +542,9 @@ public final class Furniture {
 		for (Entity entity : level.getAllEntities()) {
 			if (!(entity instanceof Display.ItemDisplay display)) {
 				continue;
+			}
+			if (entity.entityTags().contains(KIND + "atm_machine")) {
+				Atm.spin(level, display);
 			}
 			for (String tag : entity.entityTags()) {
 				if (tag.startsWith(ANIMATION)) {

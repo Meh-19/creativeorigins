@@ -24,6 +24,8 @@
 		"BalloonPoseMixin",
 		"EnhancedPacketMixin",
 		"SoapMixin",
+		"SmithingMenuMixin",
+		"ItemCombinerMenuAccessor",
 		"NametagMixin",
 		"EnhancedKeyMixin",
 		"WornSlotMixin",

@@ -18,6 +18,7 @@ public class CreativeOriginsClient implements ClientModInitializer {
 		Catalog.register();
 		Furniture.register();
 		Seats.register();
+		Extras.register();
 		ItemIds.register();
 		Net.register();
 		Nametags.register();

@@ -16,6 +16,9 @@ abstract class CustomBlockUseMixin {
 	private void creativeorigins$placeOriginBlock(UseOnContext context, CallbackInfoReturnable<InteractionResult> info) {
 		InteractionResult result = CustomBlocks.use((ItemStack)(Object)this, context);
 		if (result == null) {
+			result = dev.creativeorigins.client.Extras.use((ItemStack)(Object)this, context);
+		}
+		if (result == null) {
 			result = Furniture.use((ItemStack)(Object)this, context);
 		}
 		if (result != null) {

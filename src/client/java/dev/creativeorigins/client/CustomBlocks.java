@@ -217,6 +217,10 @@ public final class CustomBlocks {
 		return isFrozen(state) && "painting_table".equals(FROZEN.get(state));
 	}
 
+	public static boolean isSalvagingTable(BlockState state) {
+		return isFrozen(state) && "salvaging_table".equals(FROZEN.get(state));
+	}
+
 	/** Places the server block the held item stands for; null if it is not one. */
 	public static @Nullable InteractionResult use(ItemStack stack, UseOnContext use) {
 		if (!Pocket.isActive()) {

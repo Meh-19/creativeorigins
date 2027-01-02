@@ -80,7 +80,8 @@ abstract class CustomBlockStateMixin {
 
 	@Inject(method = {"tick", "randomTick"}, at = @At("HEAD"), cancellable = true)
 	private void creativeorigins$noTicks(ServerLevel level, BlockPos pos, RandomSource random, CallbackInfo info) {
-		if (CustomBlocks.isFrozen(this.creativeorigins$self())) {
+		if (CustomBlocks.isFrozen(this.creativeorigins$self())
+			|| dev.creativeorigins.client.Coral.kept(this.creativeorigins$self(), level, pos)) {
 			info.cancel();
 		}
 	}
@@ -103,6 +104,11 @@ abstract class CustomBlockStateMixin {
 		if (CustomBlocks.isPaintingTable(self)) {
 			if (player instanceof net.minecraft.server.level.ServerPlayer server) {
 				dev.creativeorigins.client.PaintingTable.open(server);
+			}
+			info.setReturnValue(InteractionResult.SUCCESS);
+		} else if (CustomBlocks.isSalvagingTable(self)) {
+			if (player instanceof net.minecraft.server.level.ServerPlayer server) {
+				dev.creativeorigins.client.SalvagingTable.open(server);
 			}
 			info.setReturnValue(InteractionResult.SUCCESS);
 		} else if (CustomBlocks.toggle(self, level, hit.getBlockPos())) {
