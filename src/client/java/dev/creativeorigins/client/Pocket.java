@@ -61,7 +61,6 @@ public final class Pocket {
 	/** The folder in creative_saves that is open, or was last. */
 	private static String worldId = Saves.FIRST;
 	private static final double BORDER = 500.0;
-	private static final int PARKED_VIEW_DISTANCE = 2;
 	private static final int MAX_CHUNK_RADIUS = 34;
 
 	private record Session(ClientLevel level, LocalPlayer player, MultiPlayerGameMode gameMode, ClientPacketListener connection) {
@@ -183,7 +182,8 @@ public final class Pocket {
 		Wardrobe.reset();
 		Wardrobe.closed();
 		Enhanced.keep();
-		sendViewDistance(Math.min(PARKED_VIEW_DISTANCE, mc.options.renderDistance().get()));
+		// The view distance stays as it was: asking for less makes the server drop the players further off, and they
+		// come back without their nametags.
 		// With no player, vanilla sees no server connection, so loading a world leaves it (and its resource pack) alone.
 		mc.level = null;
 		mc.player = null;

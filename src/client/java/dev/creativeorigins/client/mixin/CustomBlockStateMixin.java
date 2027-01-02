@@ -52,7 +52,10 @@ abstract class CustomBlockStateMixin {
 		if (CustomBlocks.isPlainNoteBlock(self)) {
 			dev.creativeorigins.client.NoteBlocks.signal(level, pos, self);
 			info.cancel();
-		} else if (CustomBlocks.isFrozen(self) || CustomBlocks.isFrozenDoor(self, level, pos)) {
+		} else if (CustomBlocks.isOakDoor(self)) {
+			CustomBlocks.doorSignal(level, pos, self);
+			info.cancel();
+		} else if (CustomBlocks.isFrozen(self)) {
 			info.cancel();
 		}
 	}
@@ -124,7 +127,7 @@ abstract class CustomBlockStateMixin {
 	@Inject(method = "getCloneItemStack", at = @At("HEAD"), cancellable = true)
 	private void creativeorigins$pickBlock(LevelReader level, BlockPos pos, boolean includeData, CallbackInfoReturnable<ItemStack> info) {
 		if (level instanceof Level world) {
-			ItemStack stack = CustomBlocks.itemFor(this.creativeorigins$self(), world);
+			ItemStack stack = CustomBlocks.itemFor(CustomBlocks.plantAt(this.creativeorigins$self(), level, pos), world);
 			if (!stack.isEmpty()) {
 				info.setReturnValue(stack);
 			}

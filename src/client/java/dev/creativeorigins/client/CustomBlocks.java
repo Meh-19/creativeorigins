@@ -41,8 +41,15 @@ import org.slf4j.LoggerFactory;
  * blocks means setting that exact state and then keeping the game from changing it.
  */
 public final class CustomBlocks {
-	private record Custom(String mode, List<BlockState> states, List<String> tops, @Nullable Block block, boolean powered) {
+	private record Custom(String mode, List<BlockState> states, List<String> tops, @Nullable Block block, boolean powered,
+		List<BlockState> more, @Nullable BlockState water) {
 	}
+
+	/** The invisible string in the lower block of a two-tall plant; the plant itself is the block above it. */
+	private static final BlockState EMPTY = net.minecraft.world.level.block.Blocks.TRIPWIRE.defaultBlockState();
+	private static final java.util.Set<BlockState> TALL = new java.util.HashSet<>();
+	/** Oak doors with redstone on them; their own "powered" is how a skyroot door is told apart, so it never changes. */
+	private static final java.util.Set<net.minecraft.core.GlobalPos> POWERED_DOORS = new java.util.HashSet<>();
 
 	private static Map<String, Custom> blocks;
 	/** Every state that stands for one of the server's blocks, and the id it stands for. */
@@ -73,9 +80,28 @@ public final class CustomBlocks {
 				Block block = json.has("block")
 					? BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.parse(json.get("block").getAsString()))
 					: null;
-				loaded.put(entry.getKey(), new Custom(json.get("mode").getAsString(), states, tops, block, json.has("set")));
+				List<BlockState> more = new ArrayList<>();
+				if (json.has("more")) {
+					for (var state : json.getAsJsonArray("more")) {
+						more.add(BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, state.getAsString(), false).blockState());
+					}
+				}
+				BlockState water = json.has("water")
+					? BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, json.get("water").getAsString(), false).blockState()
+					: null;
+				loaded.put(entry.getKey(), new Custom(json.get("mode").getAsString(), states, tops, block, json.has("set"), more, water));
 				for (BlockState state : states) {
+					// The empty string is shared by every two-tall plant, so it stands for none in particular.
+					FROZEN.putIfAbsent(state, state == EMPTY ? "" : entry.getKey());
+				}
+				if (states.size() == 2 && states.getFirst() == EMPTY) {
+					TALL.add(states.get(1));
+				}
+				for (BlockState state : more) {
 					FROZEN.putIfAbsent(state, entry.getKey());
+				}
+				if (water != null) {
+					FROZEN.putIfAbsent(water, entry.getKey());
 				}
 			}
 		} catch (IOException | CommandSyntaxException e) {
@@ -109,21 +135,34 @@ public final class CustomBlocks {
 		return FROZEN.containsKey(state);
 	}
 
-	/**
-	 * A powered oak door or trapdoor with no redstone near it is a server block; with redstone beside it, it is a plain
-	 * one that has to switch off again.
-	 */
-	public static boolean isFrozenDoor(BlockState state, Level level, BlockPos pos) {
-		if (!Pocket.isActive() || !(state.getBlock() instanceof DoorBlock || state.getBlock() instanceof TrapDoorBlock)
-			|| !state.getValue(BlockStateProperties.POWERED) || level.hasNeighborSignal(pos)) {
-			return false;
+	/** An oak door or trapdoor: also what a skyroot one is made of, with "powered" set to give it the other look. */
+	public static boolean isOakDoor(BlockState state) {
+		return Pocket.isActive() && (state.is(net.minecraft.world.level.block.Blocks.OAK_DOOR)
+			|| state.is(net.minecraft.world.level.block.Blocks.OAK_TRAPDOOR));
+	}
+
+	/** Redstone opens and shuts these without touching "powered", which would change which door they look like. */
+	public static void doorSignal(Level level, BlockPos pos, BlockState state) {
+		BlockPos lower = pos;
+		boolean signal = level.hasNeighborSignal(pos);
+		if (state.getBlock() instanceof DoorBlock) {
+			boolean upper = state.getValue(DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
+			lower = upper ? pos.below() : pos;
+			signal |= level.hasNeighborSignal(upper ? pos.below() : pos.above());
 		}
-		for (Direction direction : Direction.values()) {
-			if (level.getBlockState(pos.relative(direction)).isSignalSource()) {
-				return false;
-			}
+		var key = net.minecraft.core.GlobalPos.of(level.dimension(), lower.immutable());
+		if (signal ? !POWERED_DOORS.add(key) : !POWERED_DOORS.remove(key)) {
+			return;
 		}
-		return true;
+		if (state.getValue(BlockStateProperties.OPEN) == signal) {
+			return;
+		}
+		level.setBlock(pos, state.setValue(BlockStateProperties.OPEN, signal), Block.UPDATE_ALL);
+		boolean trap = state.getBlock() instanceof TrapDoorBlock;
+		level.playSound(null, pos, trap
+			? signal ? net.minecraft.sounds.SoundEvents.WOODEN_TRAPDOOR_OPEN : net.minecraft.sounds.SoundEvents.WOODEN_TRAPDOOR_CLOSE
+			: signal ? net.minecraft.sounds.SoundEvents.WOODEN_DOOR_OPEN : net.minecraft.sounds.SoundEvents.WOODEN_DOOR_CLOSE,
+			SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	/** An ordinary note block in the creative world: one that stands for none of the server's blocks. */
@@ -234,6 +273,13 @@ public final class CustomBlocks {
 		}
 		BlockPlaceContext context = new BlockPlaceContext(use);
 		Level level = context.getLevel();
+		if (stack(level, custom, use.getClickedPos(), player) || stack(level, custom, context.getClickedPos(), player)) {
+			return InteractionResult.SUCCESS;
+		}
+		// Aimed at something under water: leave it to the plain use of the item, which goes by the water's surface.
+		if (custom.water != null && level.getFluidState(context.getClickedPos()).is(net.minecraft.tags.FluidTags.WATER)) {
+			return InteractionResult.PASS;
+		}
 		if (custom.block != null) {
 			if (!(custom.block.asItem() instanceof BlockItem item)) {
 				return InteractionResult.FAIL;
@@ -266,6 +312,97 @@ public final class CustomBlocks {
 		level.playSound(player, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F,
 			sound.getPitch() * 0.8F);
 		return InteractionResult.SUCCESS;
+	}
+
+	/** Another pebble, rock or clover on the ones already there. */
+	private static boolean stack(Level level, Custom custom, BlockPos pos, Player player) {
+		if (custom.more.isEmpty()) {
+			return false;
+		}
+		BlockState there = level.getBlockState(pos);
+		int have = there == custom.states.getFirst() ? 0 : custom.more.indexOf(there) + 1;
+		if (have == 0 && there != custom.states.getFirst() || have >= custom.more.size()) {
+			return false;
+		}
+		level.setBlock(pos, custom.more.get(have), Block.UPDATE_ALL);
+		SoundType sound = there.getSoundType();
+		level.playSound(player, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F,
+			sound.getPitch() * 0.8F);
+		return true;
+	}
+
+	/** Puts a lily or water clover on the surface of the water being looked at; null if that is not what this is. */
+	static @Nullable InteractionResult onWater(ItemStack stack, Player player, Level level) {
+		Custom custom = blocks().get(ItemTags.id(stack));
+		if (custom == null || custom.water == null) {
+			return null;
+		}
+		net.minecraft.world.phys.Vec3 eye = player.getEyePosition();
+		var hit = level.clip(new net.minecraft.world.level.ClipContext(eye,
+			eye.add(player.getLookAngle().scale(player.blockInteractionRange())),
+			net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.SOURCE_ONLY, player));
+		BlockPos pos = hit.getBlockPos().above();
+		if (hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK
+			|| !level.getFluidState(hit.getBlockPos()).is(net.minecraft.tags.FluidTags.WATER)
+			|| !level.getBlockState(pos).isAir() || !level.getWorldBorder().isWithinBounds(pos)) {
+			return null;
+		}
+		level.setBlock(pos, custom.water, Block.UPDATE_ALL);
+		SoundType sound = custom.water.getSoundType();
+		level.playSound(player, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F,
+			sound.getPitch() * 0.8F);
+		return InteractionResult.SUCCESS;
+	}
+
+	/** Takes the bark off one of the server's logs; false if this is not a log. */
+	static boolean strip(Level level, BlockPos pos, Player player) {
+		BlockState state = level.getBlockState(pos);
+		String id = idOf(state);
+		if (id == null) {
+			return false;
+		}
+		Custom from = blocks().get(id);
+		Custom to = blocks().get(id.equals("golden_skyroot_log") ? "stripped_skyroot_log" : "stripped_" + id);
+		if (from == null || to == null || !from.mode.equals("face")) {
+			return false;
+		}
+		// The two lists need not be in the same order; keep the log lying the same way.
+		int index = from.states.indexOf(state);
+		Direction.Axis axis = index < 0 || index >= from.tops.size() ? Direction.Axis.Y
+			: Direction.byName(from.tops.get(index)).getAxis();
+		BlockState stripped = to.states.getFirst();
+		for (int i = 0; i < to.tops.size(); i++) {
+			if (Direction.byName(to.tops.get(i)).getAxis() == axis) {
+				stripped = to.states.get(i);
+				break;
+			}
+		}
+		level.setBlock(pos, stripped, Block.UPDATE_ALL);
+		level.playSound(player, pos, net.minecraft.sounds.SoundEvents.AXE_STRIP.value(), SoundSource.BLOCKS, 1.0F, 1.0F);
+		return true;
+	}
+
+	/** The plant above an empty string, or the string itself when there is none. */
+	public static BlockState plantAt(BlockState state, net.minecraft.world.level.LevelReader level, BlockPos pos) {
+		if (state == EMPTY && Pocket.isActive()) {
+			blocks();
+			BlockState above = level.getBlockState(pos.above());
+			if (TALL.contains(above)) {
+				return above;
+			}
+		}
+		return state;
+	}
+
+	/** Breaking either half of a two-tall plant takes the other with it. */
+	static void broken(Level level, BlockPos pos, BlockState state) {
+		blocks();
+		BlockPos other = TALL.contains(state) && level.getBlockState(pos.below()) == EMPTY ? pos.below()
+			: state == EMPTY && TALL.contains(level.getBlockState(pos.above())) ? pos.above() : null;
+		if (other != null) {
+			level.setBlock(other, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+				Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		}
 	}
 
 	private static BlockState choose(Custom custom, Direction face, Direction looking) {

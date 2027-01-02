@@ -37,8 +37,24 @@ public final class Extras {
 			}
 			return InteractionResult.SUCCESS;
 		});
+		UseItemCallback.EVENT.register((player, level, hand) -> {
+			InteractionResult placed = Pocket.isActive() ? CustomBlocks.onWater(player.getItemInHand(hand), player, level) : null;
+			return placed == null ? InteractionResult.PASS : placed;
+		});
+		net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) -> {
+			if (Pocket.isActive() && level instanceof ServerLevel) {
+				CustomBlocks.broken(level, pos, state);
+			}
+		});
 		ServerTickEvents.END_LEVEL_TICK.register(Extras::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(EchoGlass::clientTick);
+	}
+
+	/** In the creative world, with ambrosium in either hand. */
+	public static boolean holdingAmbrosium() {
+		var player = net.minecraft.client.Minecraft.getInstance().player;
+		return Pocket.isActive() && player != null
+			&& (ItemTags.id(player.getMainHandItem()).equals("ambrosium") || ItemTags.id(player.getOffhandItem()).equals("ambrosium"));
 	}
 
 	/** An item used on a block; null if it is none of these. */
@@ -54,6 +70,9 @@ public final class Extras {
 		}
 		if (id.equals("ambrosium")) {
 			return Ambrosium.place(stack, context);
+		}
+		if ((stack.is(net.minecraft.tags.ItemTags.AXES) || id.endsWith("_axe")) && CustomBlocks.strip(context.getLevel(), pos, player)) {
+			return InteractionResult.SUCCESS;
 		}
 		if (id.equals("dolomite_dust") && Coral.isLiving(context.getLevel().getBlockState(pos))) {
 			if (context.getLevel() instanceof ServerLevel level) {

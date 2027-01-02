@@ -27,6 +27,8 @@
 		"SmithingMenuMixin",
 		"ItemCombinerMenuAccessor",
 		"NametagMixin",
+    "OakDoorMixin",
+    "LightMarkerMixin",
 		"EnhancedKeyMixin",
 		"WornSlotMixin",
 		"BalloonEntityMixin",

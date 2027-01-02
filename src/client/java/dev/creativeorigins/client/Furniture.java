@@ -294,7 +294,9 @@ public final class Furniture {
 		}
 		// Turned about the upright axis, so that the front looks out of the wall or back at the player.
 		float wanted = face.getAxis().isHorizontal() ? -face.toYRot() : 180.0F - player.getYRot();
-		int turn = Math.floorMod(Math.round(wanted / 45.0F) * 45, 360);
+		// The ATM only stands square to the blocks; everything else also goes in at an angle.
+		int snap = id.equals("atm_machine") ? 90 : 45;
+		int turn = Math.floorMod(Math.round(wanted / snap) * snap, 360);
 		// Some pieces have their own model for a wall or ceiling; the server lets every piece go anywhere.
 		String variant = mounts.has(mount) ? mount : mounts.has("main") ? "main" : mounts.size() > 0 ? mounts.keySet().iterator().next() : mount;
 		JsonObject setup = mounts.getAsJsonObject(variant);

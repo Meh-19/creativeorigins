@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import com.mojang.math.Transformation;
+import dev.creativeorigins.client.mixin.DisplayAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
@@ -22,6 +24,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * The dart shooter: a dart flies like a crossbow bolt and stays stuck where it lands for a few seconds. A gleaming
@@ -29,6 +32,8 @@ import org.joml.Quaternionf;
  */
 final class Darts {
 	private static final String TAG = "creativeorigins:dart";
+	/** Two hearts. */
+	private static final float DAMAGE = 4.0F;
 	/** The projectile model for each kind of dart. */
 	private static final Map<String, Integer> MODELS = Map.of(
 		"dart", 14689, "shock_dart", 14690, "gleaming_dart", 14691, "tipped_dart", 14692, "gravitite_dart", 14693);
@@ -109,8 +114,7 @@ final class Darts {
 		if (!dart.isEmpty() && dart.has(DataComponents.FIREWORK_EXPLOSION)) {
 			shown.set(DataComponents.FIREWORK_EXPLOSION, dart.get(DataComponents.FIREWORK_EXPLOSION));
 		}
-		Quaternionf turn = new Quaternionf().rotationY((float)(Math.atan2(look.x, look.z) + Math.PI))
-			.rotateX((float)-Math.asin(look.y));
+		Quaternionf turn = facing(look);
 		Entity display = Furniture.spawn(level, "minecraft:item_display", String.format(Locale.ROOT,
 			"item_display:\"head\",teleport_duration:1,transformation:{right_rotation:[0f,0f,0f,1f],left_rotation:[%ff,%ff,%ff,%ff],translation:[0f,0.397f,0f],scale:[0.4688f,0.4688f,0.4688f]}",
 			turn.x, turn.y, turn.z, turn.w), from.x, from.y, from.z);
@@ -135,6 +139,7 @@ final class Darts {
 				new AABB(flight.at, end).inflate(1.0), e -> e != flight.owner && e.isPickable() && e.isAlive(), 0.1F);
 			if (struck != null) {
 				hit(level, struck.getLocation());
+				struck.getEntity().hurtServer(level, level.damageSources().thrown(flight.display, flight.owner), DAMAGE);
 				land(flight, struck.getLocation());
 				continue;
 			} else if (block instanceof BlockHitResult solid && block.getType() == HitResult.Type.BLOCK) {
@@ -148,6 +153,7 @@ final class Darts {
 				flight.at = next;
 				flight.speed = flight.speed.scale(0.99).subtract(0.0, 0.05, 0.0);
 				flight.display.snapTo(next.x, next.y, next.z, 0.0F, 0.0F);
+				point(flight.display, flight.speed);
 				continue;
 			}
 			flight.display.discard();
@@ -170,6 +176,18 @@ final class Darts {
 				frame(burst.display, burst.age);
 			}
 		}
+	}
+
+	/** The turn that points a dart along the way it is going. */
+	private static Quaternionf facing(Vec3 way) {
+		Vec3 ahead = way.normalize();
+		return new Quaternionf().rotationY((float)Math.atan2(ahead.x, ahead.z)).rotateX((float)-Math.asin(ahead.y));
+	}
+
+	/** The nose drops as the dart does. */
+	private static void point(Entity display, Vec3 way) {
+		((DisplayAccessor)display).creativeorigins$setTransformation(new Transformation(
+			new Vector3f(0.0F, 0.397F, 0.0F), facing(way), new Vector3f(0.4688F), new Quaternionf()));
 	}
 
 	private static void land(Flight flight, Vec3 at) {
